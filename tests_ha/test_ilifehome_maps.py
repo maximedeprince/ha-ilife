@@ -86,6 +86,7 @@ class FakeAccount:
     def __init__(self, *args, **kwargs) -> None:
         self.state = dict(type(self).state)
         self.writes: list[dict] = []
+        self.reads = 0
         FakeAccount.instance = self
 
     def login(self):
@@ -97,6 +98,7 @@ class FakeAccount:
 
     def _iot(self, path, d, api_ver="1.0.2"):
         if path == "/thing/properties/get":
+            self.reads += 1
             return {"code": 200, "data": {k: {"value": v} for k, v in self.state.items()}}
         if path == "/thing/properties/set":
             self.writes.append(d["items"])
@@ -215,9 +217,12 @@ async def test_diagnostics_describe_the_map_without_drawing_it(hass: HomeAssista
     assert device["map_protocol"]["named_rooms"] == 2
 
 
-async def test_v80_pro_uses_fan_power_and_water_tank_without_vac_wate_state(hass: HomeAssistant) -> None:
+async def test_v80_pro_uses_fan_power_and_water_tank_without_vac_wate_state(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
     """#45: models whose Thing Model has no VacWateState (e.g. V80 Pro / X752) write
-    FanPower and WaterTankContrl instead of hitting Alibaba error 5092."""
+    FanPower and WaterTankContrl instead of hitting Alibaba error 5092, reflect accepted
+    writes immediately and confirm from the cloud a few seconds later."""
     v80_state = {
         "WorkMode": 1,
         "BatteryState": 100.0,
@@ -231,10 +236,14 @@ async def test_v80_pro_uses_fan_power_and_water_tank_without_vac_wate_state(hass
     assert vacuum.attributes["fan_speed_list"] == ["Gentle", "Standard", "Max"]
     assert vacuum.attributes["fan_speed"] == "Max"
 
+    reads_before = account.reads
     await hass.services.async_call(
         "vacuum", "set_fan_speed",
         {"entity_id": "vacuum.robot", "fan_speed": "Standard"}, blocking=True)
     assert account.writes[-1] == {"FanPower": 60}
+    # Reflected immediately without polling Alibaba's still-stale shadow at t=0.
+    assert hass.states.get("vacuum.robot").attributes["fan_speed"] == "Standard"
+    assert account.reads == reads_before
 
     water = hass.states.get("select.robot_water_level")
     assert water.state == "Standard"
@@ -242,3 +251,30 @@ async def test_v80_pro_uses_fan_power_and_water_tank_without_vac_wate_state(hass
         "select", "select_option",
         {"entity_id": "select.robot_water_level", "option": "Strong"}, blocking=True)
     assert account.writes[-1] == {"WaterTankContrl": 3}
+    # Both optimistic updates stay visible and debounce into one delayed cloud read.
+    assert hass.states.get("vacuum.robot").attributes["fan_speed"] == "Standard"
+    assert hass.states.get("select.robot_water_level").state == "Strong"
+    assert account.reads == reads_before
+
+    # Once the robot reports its confirmed state back to the cloud, the delayed poll
+    # reconciles against it (well ahead of the 30 s periodic interval).
+    account.state["FanPower"] = 60
+    account.state["WaterTankContrl"] = 1  # simulate robot clamping/overriding
+    freezer.tick(timedelta(seconds=5))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert account.reads == reads_before + 1
+    assert hass.states.get("vacuum.robot").attributes["fan_speed"] == "Standard"
+    assert hass.states.get("select.robot_water_level").state == "Gentle"
+
+
+async def test_unloading_cancels_pending_command_followup(hass: HomeAssistant) -> None:
+    """A pending follow-up refresh timer is cancelled cleanly on config-entry unload."""
+    await _setup(hass, V3X, {**V3X_STATE, "VacWateState": 0x22})
+    await hass.services.async_call(
+        "vacuum", "set_fan_speed",
+        {"entity_id": "vacuum.robot", "fan_speed": "Max"}, blocking=True)
+    assert hass.states.get("vacuum.robot").attributes["fan_speed"] == "Max"
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
