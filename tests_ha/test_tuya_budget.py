@@ -158,8 +158,9 @@ async def test_a_day_fits_the_free_trial(
     day += client.calls
 
     assert sum(day.values()) * 31 < 0.6 * TRIAL_CALLS_PER_MONTH, day
-    # docked: a status read every 5 minutes, and little else
-    assert 11 * 12 - 2 <= docked["detail"] <= 11 * 12 + 1, docked
+    # docked: a status read every 5 minutes, and little else (5 s steps let each 300 s
+    # poll fire up to 5-10 s late on a busy runner, trimming a few polls over 11 hours)
+    assert 11 * 12 - 10 <= docked["detail"] <= 11 * 12 + 1, docked
     assert docked["realtime_map"] == 0, docked
     # cleaning: followed closely, the live map asked for a few times only
     assert cleaning["detail"] >= 90, cleaning
