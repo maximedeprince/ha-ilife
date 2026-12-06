@@ -620,17 +620,24 @@ def render_tuya_map_png(
                      canvas(_robot_to_cell(end, header)),
                      C_VIRTUAL_WALL, max(2, scale // 2))
 
+    # Markers grow with the picture: a fixed few pixels vanish on a large home
+    # that is shown scaled down to a card.
+    size = max(image.size)
+    dock_radius = max(5, scale, size // 55)
+    robot_radius = max(4, scale - 1, size // 65)
+
     def marker(center, color, radius):
         x, y = center
-        draw.ellipse([x - radius - 2, y - radius - 2, x + radius + 2, y + radius + 2],
+        halo = max(2, radius // 4)
+        draw.ellipse([x - radius - halo, y - radius - halo, x + radius + halo, y + radius + halo],
                      fill=C_HALO)
         draw.ellipse([x - radius, y - radius, x + radius, y + radius], fill=color)
 
     units = _units_per_cell(header)
     marker(canvas((header["pile_x"] / units, header["pile_y"] / units)),
-           C_DOCK, max(5, scale))
+           C_DOCK, dock_radius)
     if robot is not None:
-        marker(robot, C_ROBOT, max(4, scale - 1))
+        marker(robot, C_ROBOT, robot_radius)
 
     font, full_unicode = _label_font(max(12, scale * 2))
     pad = max(3, scale // 2)
