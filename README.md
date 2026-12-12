@@ -7,7 +7,8 @@
 Custom Home Assistant integration for ILIFE robot vacuums.
 
 - **ILIFEHOME** app (Alibaba IoT / 3irobotix cloud) — talks to the cloud API
-  directly, no Tuya, no MQTT broker to set up. Tested with the **ILIFE V3x**.
+  directly, no Tuya, no MQTT broker to set up. Tested with the **ILIFE V3x**,
+  **V80 Pro**, **W450** and **ZACO A9s Pro**.
 - **ILIFE Clean** app (Tuya cloud) — used by newer models. The T20s pairs
   via a `SmartLife-XXXX` Wi-Fi hotspot and the app itself documents linking
   through the Smart Life/Tuya ecosystem. Tested with the **ILIFE T20s**, the
@@ -351,7 +352,7 @@ depend on the brand:
 | `slam_x9` | 3 | ILIFE A10 / A10s / A10 White / L100, X900 / X910, ZACO A10, AVA PRO MAX | saved map with rooms, room / zone clean, go to point |
 | `w450` | 4 | W400 / W450 / W455, ZACO W450 | the whole current clean, path and dock, drawn as the app does; history thumbnails |
 | `x801` | 2 | A9s Pro, ZACO A9s Pro, X801 | the whole current / last clean (cleaned area, obstacles, robot and dock), kept once docked |
-| `realtime` | 1 | V3x, V5x, A4s Pro, A8 / A80, A9 / A9s, B5 Max… | live cleaning map, as before |
+| `realtime` | 1 | V3x, V5x, V80 Pro, A4s Pro, A8 / A80, A9 / A9s, B5 Max… | live cleaning map, as before |
 
 A model missing from the table is classified from the properties it reports.
 
