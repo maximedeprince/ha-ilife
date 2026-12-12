@@ -4,7 +4,9 @@ from __future__ import annotations
 from datetime import time
 
 from homeassistant.components.time import TimeEntity
+from homeassistant.exceptions import HomeAssistantError
 
+from .api import ILifeError, ILifeOfflineError
 from .const import DOMAIN, SCHEDULE_SLOTS, modify_schedule
 from .entity import ILifeEntity
 
@@ -45,5 +47,12 @@ class ILifeScheduleTime(ILifeEntity, TimeEntity):
             self.coordinator.data, self._n,
             ScheduleHour=value.hour, ScheduleMinutes=value.minute,
         )
-        await self.hass.async_add_executor_job(self.api.set_schedule, self._n, struct)
-        await self.coordinator.async_request_refresh()
+        try:
+            await self.hass.async_add_executor_job(self.api.set_schedule, self._n, struct)
+        except ILifeOfflineError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="device_offline"
+            ) from err
+        except ILifeError as err:
+            raise HomeAssistantError(str(err)) from err
+        self.coordinator.async_after_command(**{f"Schedule{self._n}": struct})

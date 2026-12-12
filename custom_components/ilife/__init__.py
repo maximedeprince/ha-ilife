@@ -14,7 +14,7 @@ from homeassistant.const import (
     EVENT_HOMEASSISTANT_STARTED,
     Platform,
 )
-from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, CoreState, HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.device_registry import DeviceEntry
@@ -108,6 +108,12 @@ def _is_ilife_card_resource(url: str) -> bool:
     )
 
 
+# Delay (s) before polling Alibaba's shadow after an accepted write:
+# /thing/properties/set returns code 200 as soon as the command is queued, before the
+# vacuum reports the updated property back (#45).
+COMMAND_REFRESH_DELAY = 4
+
+
 class ILifeCoordinator(DataUpdateCoordinator):
     """Polls one vacuum's state; also refreshes online status, history and PNG archive."""
 
@@ -121,12 +127,38 @@ class ILifeCoordinator(DataUpdateCoordinator):
         self.history: list[dict] = []
         self.online: bool | None = None
         self._hist_next = 0.0
+        self._cancel_followup: CALLBACK_TYPE | None = None
+        if entry is not None:
+            entry.async_on_unload(self._cancel_delayed_refresh)
         # map / command protocol of this model family (protocols.py): from the
         # productKey, or from the first state when the model is unknown
         self.protocol: MapProtocol | None = None
         if product(device.device) is not None:
             self.protocol = detect(device.device, None)(device)
         self._map_failed = False
+
+    def _cancel_delayed_refresh(self) -> None:
+        if self._cancel_followup is not None:
+            self._cancel_followup()
+            self._cancel_followup = None
+
+    async def async_shutdown(self) -> None:
+        self._cancel_delayed_refresh()
+        await super().async_shutdown()
+
+    def async_after_command(self, **optimistic: Any) -> None:
+        """Reflect an accepted write right away and confirm from the cloud shortly after."""
+        if optimistic and isinstance(self.data, dict):
+            self.async_set_updated_data({**self.data, **optimistic})
+        self._cancel_delayed_refresh()
+
+        async def _followup(_now) -> None:
+            self._cancel_followup = None
+            await self.async_request_refresh()
+
+        self._cancel_followup = async_call_later(
+            self.hass, COMMAND_REFRESH_DELAY, _followup
+        )
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:

@@ -87,19 +87,23 @@ class ILifeWaterSelect(ILifeEntity, SelectEntity):
             return
         try:
             if self._uses_water_tank_prop():
+                val = WATER_LEVELS[option]
                 await self.hass.async_add_executor_job(
-                    self.api.set_prop, "WaterTankContrl", WATER_LEVELS[option], None, False)
+                    self.api.set_prop, "WaterTankContrl", val, None, False)
+                optimistic = {"WaterTankContrl": val}
             else:
                 cur = (self.coordinator.data or {}).get("VacWateState")
+                val = pack_vws(cur, water=option)
                 await self.hass.async_add_executor_job(
-                    self.api.set_prop, "VacWateState", pack_vws(cur, water=option), None, False)
+                    self.api.set_prop, "VacWateState", val, None, False)
+                optimistic = {"VacWateState": val}
         except ILifeOfflineError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="device_offline"
             ) from err
         except ILifeError as err:
             raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_request_refresh()
+        self.coordinator.async_after_command(**optimistic)
 
 
 class ILifeCleanModeSelect(ILifeEntity, SelectEntity, RestoreEntity):
@@ -130,8 +134,15 @@ class ILifeCleanModeSelect(ILifeEntity, SelectEntity, RestoreEntity):
         self.coordinator.clean_mode = mode
         self.async_write_ha_state()
         if (self.coordinator.data or {}).get("WorkMode") in CLEANING_MODES:
-            await self.hass.async_add_executor_job(self.api.work_mode, mode)
-            await self.coordinator.async_request_refresh()
+            try:
+                await self.hass.async_add_executor_job(self.api.work_mode, mode)
+            except ILifeOfflineError as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="device_offline"
+                ) from err
+            except ILifeError as err:
+                raise HomeAssistantError(str(err)) from err
+            self.coordinator.async_after_command(WorkMode=mode)
 
 
 class _TuyaSelectBase(TuyaEntity, SelectEntity):

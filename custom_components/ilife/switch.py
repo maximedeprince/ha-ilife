@@ -74,7 +74,7 @@ class ILifeCarpetSwitch(ILifeEntity, SwitchEntity):
             ) from err
         except ILifeError as err:
             raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_request_refresh()
+        self.coordinator.async_after_command(CarpetControl=value)
 
     async def async_turn_on(self, **kwargs):
         await self._set(1)
@@ -177,8 +177,15 @@ class ILifeScheduleSwitch(ILifeEntity, SwitchEntity):
 
     async def _set(self, enable):
         struct = modify_schedule(self.coordinator.data, self._n, ScheduleEnable=enable)
-        await self.hass.async_add_executor_job(self.api.set_schedule, self._n, struct)
-        await self.coordinator.async_request_refresh()
+        try:
+            await self.hass.async_add_executor_job(self.api.set_schedule, self._n, struct)
+        except ILifeOfflineError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="device_offline"
+            ) from err
+        except ILifeError as err:
+            raise HomeAssistantError(str(err)) from err
+        self.coordinator.async_after_command(**{f"Schedule{self._n}": struct})
 
     async def async_turn_on(self, **kwargs):
         await self._set(1)

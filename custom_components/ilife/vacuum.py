@@ -215,21 +215,22 @@ class ILifeVacuum(ILifeEntity, StateVacuumEntity):
         except ILifeError as err:
             raise HomeAssistantError(str(err)) from err
 
-    async def _cmd(self, fn, *args):
+    async def _cmd(self, fn, *args, **optimistic):
         await self._call(fn, *args)
-        await self.coordinator.async_request_refresh()
+        self.coordinator.async_after_command(**optimistic)
 
     async def async_start(self):
-        await self._cmd(self.api.work_mode, self.coordinator.clean_mode)
+        mode = self.coordinator.clean_mode
+        await self._cmd(self.api.work_mode, mode, WorkMode=mode)
 
     async def async_pause(self):
-        await self._cmd(self.api.work_mode, 12)
+        await self._cmd(self.api.work_mode, 12, WorkMode=12)
 
     async def async_stop(self, **kwargs):
-        await self._cmd(self.api.work_mode, 2)
+        await self._cmd(self.api.work_mode, 2, WorkMode=2)
 
     async def async_return_to_base(self, **kwargs):
-        await self._cmd(self.api.work_mode, 8)
+        await self._cmd(self.api.work_mode, 8, WorkMode=8)
 
     async def async_locate(self, **kwargs):
         await self._cmd(self.api.set_prop, "FindRobot", 1, 1)
@@ -245,7 +246,8 @@ class ILifeVacuum(ILifeEntity, StateVacuumEntity):
                         "options": ", ".join(FAN_POWER_LEVELS),
                     },
                 )
-            await self._cmd(self.api.set_prop, "FanPower", FAN_POWER_LEVELS[fan_speed], None, False)
+            val = FAN_POWER_LEVELS[fan_speed]
+            await self._cmd(self.api.set_prop, "FanPower", val, None, False, FanPower=val)
             return
         if mode == "max_mode":
             if fan_speed not in MAX_MODE_LEVELS:
@@ -256,7 +258,8 @@ class ILifeVacuum(ILifeEntity, StateVacuumEntity):
                         "options": ", ".join(MAX_MODE_LEVELS),
                     },
                 )
-            await self._cmd(self.api.set_prop, "MaxMode", MAX_MODE_LEVELS[fan_speed], None, False)
+            val = MAX_MODE_LEVELS[fan_speed]
+            await self._cmd(self.api.set_prop, "MaxMode", val, None, False, MaxMode=val)
             return
         if fan_speed not in SUCTION_LEVELS:
             raise HomeAssistantError(
@@ -267,7 +270,8 @@ class ILifeVacuum(ILifeEntity, StateVacuumEntity):
                 },
             )
         cur = (self.coordinator.data or {}).get("VacWateState")
-        await self._cmd(self.api.set_prop, "VacWateState", pack_vws(cur, suction=fan_speed), None, False)
+        val = pack_vws(cur, suction=fan_speed)
+        await self._cmd(self.api.set_prop, "VacWateState", val, None, False, VacWateState=val)
 
     def _unsupported(self, action):
         raise HomeAssistantError(
@@ -301,7 +305,7 @@ class ILifeVacuum(ILifeEntity, StateVacuumEntity):
         """Clean the given rooms (ids or names as in the app), `passes` times."""
         mask = self._map_protocol("rooms", "clean rooms").room_mask(rooms)
         await self._prepare()
-        await self._cmd(self.api.clean_rooms, mask, passes)
+        await self._cmd(self.api.clean_rooms, mask, passes, WorkMode=20)
 
     # Home Assistant areas (vacuum.clean_area): one segment per room of the selected
     # saved map, id "<map id>_<room bit>" so a room of another map is never mixed up.
@@ -362,7 +366,7 @@ class ILifeVacuum(ILifeEntity, StateVacuumEntity):
         self._map_protocol("zones", "clean zone")
         self._check_coords("clean zone", *zone)
         await self._prepare()
-        await self._cmd(self.api.clean_zone, *zone, passes)
+        await self._cmd(self.api.clean_zone, *zone, passes, WorkMode=19)
 
     async def async_go_to(self, x, y):
         self._map_protocol("goto", "go to")

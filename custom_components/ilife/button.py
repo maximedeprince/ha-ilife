@@ -124,4 +124,6 @@ class ILifeResetButton(_Base):
             ) from err
         except ILifeError as err:
             raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_request_refresh()
+        updated = {k: current.get(k, 100) for k in ("FilterLife", "SideBrushLife", "MainBrushLife")}
+        updated[self._field] = 100
+        self.coordinator.async_after_command(PartsStatus=updated)
