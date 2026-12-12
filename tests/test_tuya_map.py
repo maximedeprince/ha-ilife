@@ -441,6 +441,20 @@ class TestRendering:
         assert max(image.size) <= tuya_map.MAX_IMAGE_SIDE
         assert image.size == (width * 3, height * 3)
 
+    def test_markers_scale_with_large_maps(self):
+        """#53: dock and robot markers grow with the image instead of vanishing at 4-6 px."""
+        pil = pytest.importorskip("PIL.Image", reason="Pillow ships with Home Assistant")
+        width, height = 300, 200                        # 1800 x 1200 px at scale 6
+        raw = _map(
+            grid=bytes([OUT]) * (width * height), width=width, height=height,
+            trailer=_path_section([(500, -500)]),
+        )
+        png, _ = tuya_map.render_tuya_map_png(raw)
+        image = pil.open(io.BytesIO(png)).convert("RGBA")
+        counts = {color: count for count, color in (image.getcolors(maxcolors=1024) or ())}
+        assert counts.get(tuya_map.C_DOCK, 0) > 1000
+        assert counts.get(tuya_map.C_ROBOT, 0) > 1500
+
     def test_labels_fold_what_the_builtin_font_cannot_draw(self):
         assert tuya_map._fold_to_latin1("Łazienka żółta") == "Lazienka zólta"
 
