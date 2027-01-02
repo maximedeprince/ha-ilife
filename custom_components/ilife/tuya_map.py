@@ -26,7 +26,7 @@ What differs:
 The decoder turns both into one shape: cells as (kind, room id), overlays in
 robot units. Three coordinate systems are in play:
 
-    robot units  path points. `resolution_cm * 2` units per cell, x to the right,
+    robot units  path points. Tenths of a cell (10 units per cell), x to the right,
                  y *up*, zero at the header's origin.
     cell offsets A30 Pro walls and zones: whole cells from the same origin, also
                  y up — robot units divided by the units per cell.
@@ -327,10 +327,19 @@ def _parse_frames(
 
 
 def _units_per_cell(header: dict[str, int]) -> int:
-    units = header["resolution_cm"] * 2
-    if not units:
+    """Robot units per grid cell for path / wall / zone points.
+
+    Version 1 stores those points in tenths of a cell: 10 units per cell,
+    whatever the cell's physical size. The A30 Pro reports resolution_cm=5, so
+    the old resolution_cm * 2 formula happened to equal 10; a map that reports
+    another resolution (the T10s reports 4, giving 8) came out 25% oversized
+    and its path spilled off the floor. Version 2 keeps resolution_cm * 2.
+    """
+    if not header["resolution_cm"]:
         raise ValueError("Tuya map has zero resolution")
-    return units
+    if header.get("version") == VERSION_A30:
+        return 10
+    return header["resolution_cm"] * 2
 
 
 def _robot_to_cell(point: list[int], header: dict[str, int]) -> tuple[float, float]:

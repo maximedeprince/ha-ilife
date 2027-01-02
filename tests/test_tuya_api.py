@@ -56,3 +56,12 @@ def test_other_endpoints_keep_the_setup_hint(client):
     with pytest.raises(tuya_api.TuyaAuthError) as caught:
         client.device_detail("device")
     assert "Smart Home Basic Service" in str(caught.value)
+
+
+def test_regions_include_singapore_and_match_labels():
+    assert set(tuya_api.TUYA_REGIONS) == set(tuya_api.TUYA_REGION_LABELS)
+    assert tuya_api.TUYA_REGIONS["sg"] == "openapi-sg.iotbing.com"
+    assert tuya_api.TUYA_REGION_LABELS["sg"] == "Singapore"
+    client = tuya_api.TuyaClient("access-id", "access-secret", "uid", region="sg")
+    assert client.region == "sg"
+    assert client.host == "openapi-sg.iotbing.com"

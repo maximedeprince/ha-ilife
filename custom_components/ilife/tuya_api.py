@@ -35,7 +35,7 @@ import urllib.request
 
 _LOGGER = logging.getLogger(__name__)
 
-# Tuya Cloud data-center endpoints (developer.tuya.com data-center reference). All six
+# Tuya Cloud data-center endpoints (developer.tuya.com data-center reference). All seven
 # must be offered: a Cloud Project can only be reached on the data center it was created
 # in, and Tuya routes several countries (France among them) to either European DC, so
 # omitting Western Europe / Eastern America made those projects simply unreachable.
@@ -47,6 +47,7 @@ TUYA_REGIONS = {
     "eus": "openapi-ueaz.tuyaus.com",    # Eastern America
     "cn": "openapi.tuyacn.com",          # China
     "in": "openapi.tuyain.com",          # India
+    "sg": "openapi-sg.iotbing.com",       # Singapore
 }
 
 # Shown in the config flow — the raw keys mean nothing to a user picking a data center
@@ -58,6 +59,7 @@ TUYA_REGION_LABELS = {
     "eus": "Eastern America",
     "cn": "China",
     "in": "India",
+    "sg": "Singapore",
 }
 
 DEFAULT_TUYA_REGION = "eu"

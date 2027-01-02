@@ -20,6 +20,8 @@ jobs:
   # The integration set up in a real Home Assistant, the cloud replaced (tests_ha/).
   # Pinned: pytest-homeassistant-custom-component 0.13.373 = Home Assistant 2026.10.2,
   # plus the requirements of the integrations it sets up (camera, frontend).
+  # habluetooth<10: home-assistant-bluetooth leaves it unbounded, and 10.0 dropped
+  # habluetooth.util.recover_adapter which phcc 0.13.373 patches in its autouse fixture.
   ha-tests:
     runs-on: ubuntu-latest
     steps:
@@ -30,6 +32,7 @@ jobs:
       - run: >-
           pip install pytest-homeassistant-custom-component==0.13.373
           home-assistant-frontend==20260930.4 PyTurboJPEG==1.8.3
+          'habluetooth<10'
       - run: python -m pytest tests_ha -q -o asyncio_mode=auto
 
   hassfest:

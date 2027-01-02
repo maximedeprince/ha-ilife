@@ -306,6 +306,18 @@ class TestCoordinates:
         with pytest.raises(ValueError):
             tuya_map._robot_to_cell([0, 0], {**self.HEADER, "resolution_cm": 0})
 
+    def test_version_1_uses_ten_units_per_cell_whatever_the_resolution(self):
+        """Version 1 path points are tenths of a cell. The T10s reports
+        resolution_cm=4 (a T10s map: 14.14 m2 floor), so resolution_cm * 2
+        gave 8 and the path spilled 15% off the floor; 10 fits exactly."""
+        header = {**self.HEADER, "version": A30, "resolution_cm": 4}
+        assert tuya_map._units_per_cell(header) == 10
+        assert tuya_map._robot_to_cell([10, 10], header) == (4, 3)
+
+    def test_version_2_still_scales_with_the_resolution(self):
+        header = {**self.HEADER, "version": V20, "resolution_cm": 4}
+        assert tuya_map._units_per_cell(header) == 8
+
 
 # --------------------------------------------------------------------------- #
 # Version 1 (A30 Pro)
