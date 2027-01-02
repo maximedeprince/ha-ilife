@@ -47,6 +47,7 @@ TUYA_REGIONS = {
     "eus": "openapi-ueaz.tuyaus.com",    # Eastern America
     "cn": "openapi.tuyacn.com",          # China
     "in": "openapi.tuyain.com",          # India
+    "sg": "openapi-sg.iotbing.com",       # Singapore
 }
 
 # Shown in the config flow — the raw keys mean nothing to a user picking a data center
@@ -58,6 +59,7 @@ TUYA_REGION_LABELS = {
     "eus": "Eastern America",
     "cn": "China",
     "in": "India",
+    "sg": "Singapore",
 }
 
 DEFAULT_TUYA_REGION = "eu"
