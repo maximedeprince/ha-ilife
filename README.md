@@ -12,7 +12,8 @@ Custom Home Assistant integration for ILIFE robot vacuums.
 - **ILIFE Clean** app (Tuya cloud) — used by newer models. The T20s pairs
   via a `SmartLife-XXXX` Wi-Fi hotspot and the app itself documents linking
   through the Smart Life/Tuya ecosystem. Tested with the **ILIFE T20s**, the
-  **A30 Pro**, the **A12 Pro** and the **V20**, all with the map of their last clean.
+  **T10s**, the **A30 Pro**, the **A12 Pro** and the **V20**, all with the map
+  of their last clean.
 
 <p align="center">
   <img src="docs/screenshot-1.png" width="300" alt="Card — status, map and controls">
@@ -120,6 +121,17 @@ them (see [Rooms, programs and schedules](#rooms-programs-and-schedules-ilife-cl
 and the map tile says *No map yet* until the camera has one — see
 [The map on ILIFE Clean](#the-map-on-ilife-clean).
 
+Each section can also be hidden from the visual editor or in YAML (`show_map`,
+`show_rooms`, `show_overview`, `show_settings`, `show_schedules`, `show_history`,
+all `true` by default). For example, to keep day-to-day controls and stats without
+exposing settings on a shared dashboard:
+
+```yaml
+type: custom:ilife-vacuum-card
+entity: vacuum.my_vacuum
+show_settings: false
+```
+
 The card is registered automatically for storage‑mode dashboards. For
 **YAML‑mode** dashboards, add the resource manually:
 
@@ -140,8 +152,8 @@ the same one-time step used by other Tuya-based integrations (e.g.
 1. Create a free account at [iot.tuya.com](https://iot.tuya.com) and go to
    **Cloud → Development → Create Cloud Project**. Development method:
    **Smart Home**. Pick the data center matching your account's region — all
-   six Tuya data centers are supported (Central Europe, Western Europe,
-   Western America, Eastern America, China, India). **Note the one you
+   seven Tuya data centers are supported (Central Europe, Western Europe,
+   Western America, Eastern America, China, India, Singapore). **Note the one you
    picked**: a Cloud Project is only reachable on its own data center, and
    choosing the wrong one here is the most common cause of setup failing.
    Several countries (France among them) can be on *either* European data
@@ -305,7 +317,8 @@ unless the Cloud Project is authorized for it.
 1. A model that stores a map. Confirmed on the **ILIFE V20** (contributed and
    tested in [#28](https://github.com/maximedeprince/ha-ilife/issues/28)), the
    **ILIFE A30 Pro**, the **ILIFE A12 Pro**
-   ([#51](https://github.com/maximedeprince/ha-ilife/issues/51)) and the **ILIFE T20s**
+   ([#51](https://github.com/maximedeprince/ha-ilife/issues/51)), the **ILIFE T10s**
+   ([#56](https://github.com/maximedeprince/ha-ilife/pull/56)) and the **ILIFE T20s**
    ([#24](https://github.com/maximedeprince/ha-ilife/issues/24)).
 2. The **Sweeping Robot Open Service** authorized on your Tuya Cloud Project
    (**Cloud → your project → Service API → Go to Authorize**). Free, and not
