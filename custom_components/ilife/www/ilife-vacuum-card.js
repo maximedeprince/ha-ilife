@@ -39,6 +39,9 @@ const T = {
     new_schedule: "New schedule", time: "Time", cycles_label: "Cycles", every_day: "Every day",
     st: { cleaning: "Cleaning", docked: "Docked", returning: "Returning to dock", paused: "Paused",
           idle: "Idle", error: "Error", unavailable: "Unavailable" },
+    ed: { entity: "ILIFE vacuum", show_map: "Show map", show_rooms: "Show rooms",
+          show_overview: "Show overview", show_settings: "Show settings",
+          show_schedules: "Show schedules", show_history: "Show history" },
     locale: "en-US",
   },
   pl: {
@@ -69,6 +72,9 @@ const T = {
     new_schedule: "Nowy harmonogram", time: "Godzina", cycles_label: "Cykle", every_day: "Codziennie",
     st: { cleaning: "Sprząta", docked: "W stacji", returning: "Wraca do stacji", paused: "Wstrzymany",
           idle: "Bezczynny", error: "Błąd", unavailable: "Niedostępny" },
+    ed: { entity: "Odkurzacz ILIFE", show_map: "Pokaż mapę", show_rooms: "Pokaż pokoje",
+          show_overview: "Pokaż przegląd", show_settings: "Pokaż ustawienia",
+          show_schedules: "Pokaż harmonogramy", show_history: "Pokaż historię" },
     locale: "pl-PL",
   },
   fr: {
@@ -89,6 +95,9 @@ const T = {
     new_schedule: "Nouvelle programmation", time: "Heure", cycles_label: "Cycles", every_day: "Tous les jours",
     st: { cleaning: "Nettoyage en cours", docked: "À la base", returning: "Retour à la base", paused: "En pause",
           idle: "Inactif", error: "Erreur", unavailable: "Indisponible" },
+    ed: { entity: "Aspirateur ILIFE", show_map: "Afficher la carte", show_rooms: "Afficher les pièces",
+          show_overview: "Afficher l'aperçu", show_settings: "Afficher les réglages",
+          show_schedules: "Afficher les programmations", show_history: "Afficher l'historique" },
     locale: "fr-FR",
   },
 };
@@ -158,10 +167,15 @@ function drawMapCells(canvas, cells, maxW, maxH, path) {
 class IlifeVacuumCard extends HTMLElement {
   setConfig(config) {
     if (!config) throw new Error("Invalid configuration");
+    if (this._mapTimer) { clearInterval(this._mapTimer); this._mapTimer = null; }
     this._config = config;
     this._built = false;
     this._padOpen = false;
+    this._fitKey = null;
+    this._fitCells = null;
+    this._imgOk = undefined;
     this.innerHTML = "";
+    if (this._hass) { this._build(); this._update(); }
   }
   set hass(hass) {
     this._hass = hass;
@@ -176,7 +190,15 @@ class IlifeVacuumCard extends HTMLElement {
     this._update();
   }
   get _t() { return T[this._lang] || T.en; }
-  getCardSize() { return 14; }
+  _show(section) { return this._config?.[`show_${section}`] !== false; }
+  getCardSize() {
+    return 4
+      + (this._show("map") ? 4 : 0)
+      + (this._show("overview") ? 2 : 0)
+      + (this._show("settings") ? 2 : 0)
+      + (this._show("schedules") ? 1 : 0)
+      + (this._show("history") ? 1 : 0);
+  }
   static getStubConfig(hass) {
     const vac = Object.keys(hass.states).find(
       (e) => e.startsWith("vacuum.") && (!hass.entities || hass.entities[e]?.platform === "ilife"));
@@ -284,6 +306,20 @@ class IlifeVacuumCard extends HTMLElement {
       [e.ymop, "mdi:alpha-y-circle-outline", t.y_mop], [e.autoempty, "mdi:delete-restore", t.auto_empty],
       [e.resume, "mdi:battery-sync", t.resume_after_charge], [e.dnd, "mdi:bell-sleep", t.dnd]].filter(([id]) => id);
     const vol = e.volume && hass.states[e.volume];
+    const showMap = this._show("map") && !!e.map;
+    const showRooms = this._show("rooms") && roomIds.length > 0;
+    const showOverview = this._show("overview");
+    const showSettings = this._show("settings");
+    const showSched = this._show("schedules") && !!(sched || e.tsched);
+    const showHistory = this._show("history");
+    const hasCol3 = showOverview || showSettings;
+    const hasCol4 = showSched || showHistory;
+    const colCls = ["vc-cols"];
+    if (!hasCol3 && !hasCol4) colCls.push("only-map");
+    else if (!hasCol3) colCls.push("no-col3");
+    else if (!hasCol4) colCls.push("no-col4");
+    this._blockCount = 1 + (showOverview ? 1 : 0) + (showSettings ? 1 : 0)
+      + (showSched ? 1 : 0) + (showHistory ? 1 : 0);
 
     this.innerHTML = `
       <ha-card class="ilife-card">
@@ -320,13 +356,24 @@ class IlifeVacuumCard extends HTMLElement {
             flex:1;min-height:0;}
           .vc.full .vc-block{margin-top:0;min-height:0;overflow:auto;}
           .vc.full .blk-map{grid-column:1 / 3;grid-row:1 / 3;overflow:hidden;display:flex;flex-direction:column;}
+          .vc.full .blk-map:not(:has(.vc-map)){overflow:auto;}
           .vc.full .blk-map .vc-map{aspect-ratio:auto;flex:1;min-height:0;}
           .vc.full .blk-stats{grid-column:3;grid-row:1;}
           .vc.full .blk-settings{grid-column:3;grid-row:2;}
           .vc.full .blk-sched{grid-column:4;grid-row:1;}
           .vc.full .blk-history{grid-column:4;grid-row:2;}
-          /* no schedules -> history fills the whole right column instead of leaving a gap */
+          /* a lone tile in either right-hand column fills its full height */
+          .vc.full .vc-cols:not(:has(.blk-settings)) .blk-stats{grid-row:1 / 3;}
+          .vc.full .vc-cols:not(:has(.blk-stats)) .blk-settings{grid-row:1 / 3;}
           .vc.full .vc-cols:not(:has(.blk-sched)) .blk-history{grid-row:1 / 3;}
+          .vc.full .vc-cols:not(:has(.blk-history)) .blk-sched{grid-row:1 / 3;}
+          /* collapse hidden right-hand columns instead of leaving an empty track */
+          .vc.full .vc-cols.no-col4,
+          .vc.full .vc-cols.no-col3{grid-template-columns:repeat(3,1fr);}
+          .vc.full .vc-cols.no-col3 .blk-sched,
+          .vc.full .vc-cols.no-col3 .blk-history{grid-column:3;}
+          .vc.full .vc-cols.only-map{grid-template-columns:1fr;grid-template-rows:1fr;}
+          .vc.full .vc-cols.only-map .blk-map{grid-column:1;grid-row:1;}
           /* full mode content: scale up + distribute so tiles aren't half-empty */
           .vc.full .vc-block{padding:22px 26px;display:flex;flex-direction:column;}
           .vc.full .vc-mlabel{font-size:13px;}
@@ -539,9 +586,9 @@ class IlifeVacuumCard extends HTMLElement {
               <div class="vc-problem" data-el="problem" hidden><ha-icon icon="mdi:alert-circle"></ha-icon><span data-el="problemtxt"></span></div></div>
             <div class="vc-batt vc-num" data-el="batt"><ha-icon data-el="batticon" icon="mdi:battery"></ha-icon><span data-el="battval"></span><i class="vc-battbar" data-el="battbar"></i></div>
           </div>
-          <div class="vc-cols">
+          <div class="${colCls.join(" ")}">
           <div class="vc-block blk-map">
-          ${e.map ? `<div class="vc-map">
+          ${showMap ? `<div class="vc-map">
             <div class="glow"></div><div class="grid"></div>
             <img class="vc-mapimg" data-el="map" alt="map">
             <canvas class="vc-mapimg" data-el="heromap" hidden></canvas>
@@ -556,18 +603,18 @@ class IlifeVacuumCard extends HTMLElement {
             <button class="vc-sbtn" data-act="dock"><ha-icon icon="mdi:home-import-outline"></ha-icon><span>${t.dock}</span></button>
             <button class="vc-sbtn" data-act="locate"><ha-icon icon="mdi:map-marker"></ha-icon><span>${t.locate}</span></button>
           </div>
-          ${roomIds.length ? `<div class="vc-rooms">
+          ${showRooms ? `<div class="vc-rooms">
             <div class="vc-sec"><span class="vc-mlabel">${t.rooms}</span>
               <div class="vc-passes">${[1, 2].map((n) => `<button class="vc-pass" data-pass="${n}">${n}×</button>`).join("")}</div></div>
             <div class="vc-chips">${roomIds.map((id) => `<button class="vc-chip" data-room="${id}">${esc(rooms[id])}</button>`).join("")}</div>
             <button class="vc-rgo" data-el="roomgo" disabled><ha-icon icon="mdi:broom"></ha-icon><span data-el="roomgotxt">${t.clean_rooms}</span></button>
           </div>` : ""}
           </div>
-          <div class="vc-block blk-stats">
+          ${showOverview ? `<div class="vc-block blk-stats">
           <div class="vc-sec"><span class="vc-mlabel">${t.overview}</span></div>
           <div class="vc-kpis" data-el="kpis"></div>
-          </div>
-          <div class="vc-block blk-settings">
+          </div>` : ""}
+          ${showSettings ? `<div class="vc-block blk-settings">
           <div class="vc-sec"><span class="vc-mlabel">${t.settings}</span></div>
           ${this._seg(t.suction, "fan", (vs.attributes.fan_speed_list) || [])}
           ${this._seg(t.water, "water", (e.water && hass.states[e.water]?.attributes.options) || [])}
@@ -589,26 +636,26 @@ class IlifeVacuumCard extends HTMLElement {
             </div>
             ${e.buttons.dust ? `<button class="vc-dust" data-act="dust"><ha-icon icon="mdi:delete-empty"></ha-icon>${t.empty_bin}</button>` : ""}
           </div>` : ""}
-          </div>
-          ${sched ? `<div class="vc-block blk-sched"><div class="vc-sec"><span class="vc-mlabel">${t.schedules}</span><span class="r" data-el="schedcount"></span></div>
+          </div>` : ""}
+          ${showSched && sched ? `<div class="vc-block blk-sched"><div class="vc-sec"><span class="vc-mlabel">${t.schedules}</span><span class="r" data-el="schedcount"></span></div>
             <div class="vc-strip">${strip}</div><div class="vc-list">${sched}</div></div>` : ""}
-          ${e.tsched ? `<div class="vc-block blk-sched"><div class="vc-sec"><span class="vc-mlabel">${t.schedules}</span>
+          ${showSched && e.tsched ? `<div class="vc-block blk-sched"><div class="vc-sec"><span class="vc-mlabel">${t.schedules}</span>
             <span class="r vc-sechead"><span data-el="tschedcount"></span><button class="vc-sadd" data-el="tschedadd"><ha-icon icon="mdi:plus"></ha-icon>${t.add}</button></span></div>
             <div class="vc-strip">${strip}</div><div class="vc-list" data-el="tschedlist"></div></div>` : ""}
-          <div class="vc-block blk-history">
+          ${showHistory ? `<div class="vc-block blk-history">
           <div class="vc-sec"><span class="vc-mlabel">${t.history}</span><span class="r" data-el="histcount"></span></div>
           <div class="vc-hist" data-el="hist"></div>
+          </div>` : ""}
           </div>
-          </div>
-          <div class="vc-modal" data-el="modal" hidden>
+          ${showHistory ? `<div class="vc-modal" data-el="modal" hidden>
             <div class="vc-modal-bg" data-el="modalbg"></div>
             <div class="vc-modal-panel">
               <div class="vc-modal-head"><span class="t" data-el="mcap"></span><button data-el="mclose">✕</button></div>
               <div class="vc-modal-map"><canvas data-el="mcanvas"></canvas></div>
               <div class="vc-modal-stats vc-num" data-el="mstats"></div>
             </div>
-          </div>
-          <div class="vc-modal" data-el="confirm" hidden>
+          </div>` : ""}
+          ${showOverview ? `<div class="vc-modal" data-el="confirm" hidden>
             <div class="vc-modal-bg" data-el="confirmbg"></div>
             <div class="vc-modal-panel vc-confirm">
               <div class="vc-confirm-msg" data-el="confirmmsg"></div>
@@ -617,8 +664,8 @@ class IlifeVacuumCard extends HTMLElement {
                 <button class="vc-cbtn ok" data-el="confirmyes">${t.reset}</button>
               </div>
             </div>
-          </div>
-          ${e.tsched ? `<div class="vc-modal" data-el="sedit" hidden>
+          </div>` : ""}
+          ${showSched && e.tsched ? `<div class="vc-modal" data-el="sedit" hidden>
             <div class="vc-modal-bg" data-el="seditbg"></div>
             <div class="vc-modal-panel vc-sedit">
               <div class="vc-modal-head"><span class="t" data-el="sedittitle"></span><button data-el="seditclose">✕</button></div>
@@ -650,9 +697,10 @@ class IlifeVacuumCard extends HTMLElement {
     if (this._ro) this._ro.disconnect();
     this._ro = new ResizeObserver((ents) => {
       const w = ents[0].contentRect.width;
-      // One column per ~360px, capped at the number of sections (6): the card
+      // One column per ~360px, capped at the number of visible blocks: the card
       // fills a wide/panel placement, yet stays narrow inside a grid column.
-      const cols = Math.max(1, Math.min(6, Math.round(w / 360)));
+      const maxCols = Math.max(1, this._blockCount || 1);
+      const cols = Math.max(1, Math.min(maxCols, Math.round(w / 360)));
       root.style.setProperty("--cols", cols);
       root.classList.toggle("wide", cols >= 2);
       // full-page bento: auto when the card takes ~all the width (single-card /
@@ -891,9 +939,14 @@ class IlifeVacuumCard extends HTMLElement {
     bg.addEventListener("click", onNo);
   }
 
-  _startMapTimer() { if (this._mapTimer) clearInterval(this._mapTimer); this._refreshMap(); this._mapTimer = setInterval(() => this._refreshMap(), 20000); }
+  _startMapTimer() {
+    if (this._mapTimer) { clearInterval(this._mapTimer); this._mapTimer = null; }
+    if (!this._ent?.map || !this._show("map")) return;
+    this._refreshMap();
+    this._mapTimer = setInterval(() => this._refreshMap(), 20000);
+  }
   _refreshMap() {
-    const e = this._ent; if (!e || !e.map) return;
+    const e = this._ent; if (!e || !e.map || !this._show("map")) return;
     const img = this.querySelector('[data-el="map"]'); const st = this._hass.states[e.map];
     const pic = st && st.attributes.entity_picture; if (!img || !pic) return;
     // Keep fetching while the camera is unavailable: the ILIFEHOME camera renders on
@@ -1141,24 +1194,41 @@ if (!customElements.get("ilife-vacuum-card")) customElements.define("ilife-vacuu
 
 // Visual editor built on the native <ha-form> selector, so adding the card is a
 // modern point-and-click flow (pick the vacuum; everything else is auto-detected).
-const EDITOR_SCHEMA = [{ name: "entity", selector: { entity: { domain: "vacuum" } } }];
+const CARD_SECTIONS = [
+  "show_map", "show_rooms", "show_overview",
+  "show_settings", "show_schedules", "show_history",
+];
+const EDITOR_SCHEMA = [
+  { name: "entity", selector: { entity: { domain: "vacuum" } } },
+  ...CARD_SECTIONS.map((name) => ({ name, selector: { boolean: {} } })),
+];
 class IlifeVacuumCardEditor extends HTMLElement {
   setConfig(config) { this._config = Object.assign({}, config); this._render(); }
   set hass(hass) { this._hass = hass; this._render(); }
+  _labels() {
+    const lang = (this._hass?.language || this._hass?.locale?.language || "en").toLowerCase();
+    return (T[lang.startsWith("fr") ? "fr" : lang.startsWith("pl") ? "pl" : "en"] || T.en).ed;
+  }
   _render() {
     if (!this._hass) return;
     if (!this._form) {
       this._form = document.createElement("ha-form");
-      this._form.computeLabel = (s) => (s.name === "entity" ? "ILIFE vacuum" : s.name);
+      this._form.computeLabel = (s) => this._labels()[s.name] || s.name;
       this._form.addEventListener("value-changed", (ev) => {
-        this._config = ev.detail.value;
+        const next = Object.assign({}, ev.detail.value);
+        for (const k of CARD_SECTIONS) {
+          if (next[k] !== false) delete next[k];
+        }
+        this._config = next;
         this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this._config }, bubbles: true, composed: true }));
       });
       this.appendChild(this._form);
     }
     this._form.hass = this._hass;
     this._form.schema = EDITOR_SCHEMA;
-    this._form.data = this._config;
+    const data = Object.assign({}, this._config);
+    for (const k of CARD_SECTIONS) data[k] = this._config[k] !== false;
+    this._form.data = data;
   }
 }
 if (!customElements.get("ilife-vacuum-card-editor")) customElements.define("ilife-vacuum-card-editor", IlifeVacuumCardEditor);
@@ -1166,4 +1236,4 @@ if (!customElements.get("ilife-vacuum-card-editor")) customElements.define("ilif
 window.customCards = window.customCards || [];
 window.customCards.push({ type: "ilife-vacuum-card", name: "ILIFE Vacuum Card",
   description: "All-in-one card for the ILIFE vacuum (map, controls, schedules, clickable history).", preview: true });
-console.info("%c ILIFE-VACUUM-CARD %c 0.7.0 loaded ", "color:#fff;background:#7cadff;border-radius:3px 0 0 3px;padding:2px", "background:#333;color:#fff;border-radius:0 3px 3px 0;padding:2px");
+console.info("%c ILIFE-VACUUM-CARD %c 0.8.6 loaded ", "color:#fff;background:#7cadff;border-radius:3px 0 0 3px;padding:2px", "background:#333;color:#fff;border-radius:0 3px 3px 0;padding:2px");
