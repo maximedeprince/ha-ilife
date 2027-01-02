@@ -35,7 +35,7 @@ import urllib.request
 
 _LOGGER = logging.getLogger(__name__)
 
-# Tuya Cloud data-center endpoints (developer.tuya.com data-center reference). All six
+# Tuya Cloud data-center endpoints (developer.tuya.com data-center reference). All seven
 # must be offered: a Cloud Project can only be reached on the data center it was created
 # in, and Tuya routes several countries (France among them) to either European DC, so
 # omitting Western Europe / Eastern America made those projects simply unreachable.
